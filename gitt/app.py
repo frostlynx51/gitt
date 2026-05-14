@@ -351,6 +351,10 @@ class GittApp(App):
 
 _FILE_HEADER_RE = re.compile(r"^diff --git a/(.+?) b/(.+)$")
 
+# Guards against pathological diffs (e.g., one-line minified JSON blobs).
+_LINE_MAX_CHARS = 2000
+_MAX_LINES = 20000
+
 
 def _rich_escape(s: str) -> str:
     return s.replace("[", r"\[")
@@ -364,7 +368,14 @@ def render_diff(diff_text: str) -> tuple[str, dict[str, int]]:
     """Return (markup-string, {path: line-offset}) for a diff."""
     lines: list[str] = []
     file_lines: dict[str, int] = {}
-    for i, raw in enumerate(diff_text.splitlines()):
+    raw_lines = diff_text.splitlines()
+    truncated = False
+    if len(raw_lines) > _MAX_LINES:
+        raw_lines = raw_lines[:_MAX_LINES]
+        truncated = True
+    for i, raw in enumerate(raw_lines):
+        if len(raw) > _LINE_MAX_CHARS:
+            raw = raw[:_LINE_MAX_CHARS] + f"  … [line truncated, {len(raw)} chars]"
         m = _FILE_HEADER_RE.match(raw)
         if m:
             path_a = m.group(1)
@@ -394,4 +405,6 @@ def render_diff(diff_text: str) -> tuple[str, dict[str, int]]:
             lines.append(f"[dim]{esc}[/]")
         else:
             lines.append(esc)
+    if truncated:
+        lines.append(f"[bold red]… diff truncated at {_MAX_LINES} lines[/]")
     return "\n".join(lines), file_lines
