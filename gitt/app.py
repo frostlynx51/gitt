@@ -37,12 +37,17 @@ class CommitsView(Vertical):
         except Exception:
             pass
 
+    def on_resize(self) -> None:
+        self.populate()
+
     def populate(self) -> None:
         app: "GittApp" = self.app  # type: ignore[assignment]
         try:
             lst = self.query_one(OptionList)
         except Exception:
             return
+        # subtract a couple of cells for OptionList's internal padding
+        width = max(20, (lst.size.width or 120) - 2)
         lst.clear_options()
         options: list[Option] = []
         sel_index: int | None = None
@@ -59,6 +64,7 @@ class CommitsView(Vertical):
             if c.refs:
                 text.append(f"({c.refs}) ", style="bold magenta")
             text.append(c.subject)
+            text.truncate(width, overflow="ellipsis")
             options.append(Option(text, id=c.sha))
             if c.sha == app.selected_sha:
                 sel_index = i
@@ -143,13 +149,20 @@ class GittApp(App):
     """
 
     BINDINGS = [
-        Binding("f1", "place_diff", "Diff←"),
-        Binding("f2", "place_commits", "Commits←"),
-        Binding("f3", "place_files", "Files←"),
+        Binding("f1", "preset(1)", "diff|tree|file"),
+        Binding("f2", "preset(2)", "tree|file|diff"),
+        Binding("f3", "preset(3)", "file|tree|diff"),
         Binding("s", "open_search", "Search"),
         Binding("escape", "cancel_search", show=False),
         Binding("q", "quit", "Quit"),
     ]
+
+    # left, top-right, bottom-right (clockwise from left)
+    PRESETS = {
+        1: (VIEW_DIFF, VIEW_COMMITS, VIEW_FILES),
+        2: (VIEW_COMMITS, VIEW_FILES, VIEW_DIFF),
+        3: (VIEW_FILES, VIEW_COMMITS, VIEW_DIFF),
+    }
 
     def __init__(self, revs: list[str], cwd: str | None = None) -> None:
         super().__init__()
@@ -248,25 +261,15 @@ class GittApp(App):
             await slot.remove_children()
             await slot.mount(view_classes[view_name]())
 
-    async def _place_view(self, view_name: str) -> None:
-        current_slot = next(
-            (s for s, v in self.slot_to_view.items() if v == view_name), None
-        )
-        if current_slot is None or current_slot == "A":
+    async def action_preset(self, n: int) -> None:
+        layout = self.PRESETS.get(int(n))
+        if layout is None:
             return
-        a_view = self.slot_to_view["A"]
-        self.slot_to_view["A"] = view_name
-        self.slot_to_view[current_slot] = a_view
+        a, b, c = layout
+        if (self.slot_to_view["A"], self.slot_to_view["B"], self.slot_to_view["C"]) == layout:
+            return
+        self.slot_to_view = {"A": a, "B": b, "C": c}
         await self.rebuild_layout()
-
-    async def action_place_diff(self) -> None:
-        await self._place_view(VIEW_DIFF)
-
-    async def action_place_commits(self) -> None:
-        await self._place_view(VIEW_COMMITS)
-
-    async def action_place_files(self) -> None:
-        await self._place_view(VIEW_FILES)
 
     # ---------- selection events ----------
 
