@@ -136,6 +136,16 @@ class DiffView(VerticalScroll):
             return
         self.scroll_to(y=line, animate=False)
 
+    # Instant scrolling — override the animated defaults.
+    def action_scroll_up(self) -> None: self.scroll_up(animate=False)
+    def action_scroll_down(self) -> None: self.scroll_down(animate=False)
+    def action_scroll_left(self) -> None: self.scroll_left(animate=False)
+    def action_scroll_right(self) -> None: self.scroll_right(animate=False)
+    def action_page_up(self) -> None: self.scroll_page_up(animate=False)
+    def action_page_down(self) -> None: self.scroll_page_down(animate=False)
+    def action_scroll_home(self) -> None: self.scroll_home(animate=False)
+    def action_scroll_end(self) -> None: self.scroll_end(animate=False)
+
 
 class GittApp(App):
     CSS = """
